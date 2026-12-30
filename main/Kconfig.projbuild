@@ -8,6 +8,9 @@ config RELAY_WIFI_PASSWORD
 config RELAY_HOSTNAME
     string "Hostname"
     default "esp32-relay"
+config RELAY_API_TOKEN
+    string "API bearer token (64 hexadecimal characters)"
+    default ""
 config RELAY_HTTPS_PORT
     int "HTTPS port"
     range 1 65535

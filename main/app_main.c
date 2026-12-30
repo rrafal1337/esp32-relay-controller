@@ -22,5 +22,5 @@ void app_main(void)
     ESP_ERROR_CHECK(api_start());
 
     if (auth_is_provisioned()) ESP_LOGI(TAG, "PROVISIONED: relay API requires Bearer token");
-    else ESP_LOGW(TAG, "UNPROVISIONED: only POST /api/v1/auth/token is enabled; relays remain OFF");
+    else ESP_LOGE(TAG, "UNPROVISIONED: configure a valid API token in menuconfig; relays remain OFF");
 }

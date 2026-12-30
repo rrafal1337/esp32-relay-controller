@@ -45,6 +45,16 @@ Under **Relay controller configuration**, set Wi-Fi SSID/password and the hostna
 
 The script writes `main/certs/server.crt` and `main/certs/server.key`. Protect the private key; it is embedded into the firmware image. Do not commit real private keys to a public repository.
 
+### Secret storage
+
+No Wi-Fi password or API token needs to be added to a source file.
+
+- **Wi-Fi SSID/password:** enter them under **Relay controller configuration** in `idf.py menuconfig`. ESP-IDF writes them to the untracked `sdkconfig` file. Do not add real values to `sdkconfig.defaults`, and do not commit `sdkconfig`.
+- **API token:** generate a 64-character hexadecimal token and enter it under **Relay controller configuration** in `idf.py menuconfig`. It is written to the ignored `sdkconfig` file and embedded in the firmware build. Keep a copy in a password manager or secret file outside this repository.
+- **Server private key:** generated in `main/certs/server.key`, excluded by `.gitignore`, and embedded into the firmware image. Back it up outside the repository if the certificate must remain unchanged.
+
+`sdkconfig`, `sdkconfig.old`, `build/`, generated certificate/key files, and `managed_components/` are excluded by `.gitignore`.
+
 Build and flash:
 
 ```bash
@@ -54,7 +64,7 @@ idf.py -p /dev/ttyUSB0 flash monitor
 
 If you use another serial device, replace `/dev/ttyUSB0`.
 
-## Provisioning the API token
+## Configuring the API token
 
 Generate a 256-bit token on a trusted workstation:
 
@@ -62,30 +72,13 @@ Generate a 256-bit token on a trusted workstation:
 openssl rand -hex 32
 ```
 
-On first boot there is no token. The relay outputs remain OFF and all relay endpoints reject requests. The only functional API endpoint is token provisioning:
+Enter the 64-character hexadecimal value under **Relay controller configuration** in `idf.py menuconfig`, then rebuild and flash the firmware. The relay outputs remain OFF and all relay endpoints reject requests when the token is missing or invalid. The token is not provisioned or changeable through the network API, preventing another device from claiming the controller during initialization.
 
-```bash
-curl --cacert main/certs/server.crt \
-  -H 'Content-Type: application/json' \
-  -d '{"new_token":"PASTE_64_HEX_CHARACTERS_HERE"}' \
-  https://esp32-relay/api/v1/auth/token
-```
-
-Once provisioned, the same endpoint requires the current token:
-
-```bash
-curl --cacert main/certs/server.crt \
-  -H 'Authorization: Bearer OLD_TOKEN' \
-  -H 'Content-Type: application/json' \
-  -d '{"new_token":"NEW_64_HEX_CHARACTERS"}' \
-  https://esp32-relay/api/v1/auth/token
-```
-
-The token is stored in NVS and survives resets and normal firmware updates that preserve NVS. A full flash erase or NVS erase removes it. NVS encryption/flash encryption is not enabled by this baseline; physical flash extraction is therefore outside the protection provided by HTTPS and the token.
+To rotate the token, regenerate it, update the menuconfig setting, rebuild, and flash again. The firmware is the source of truth; there is no API token stored in NVS. Flash encryption is not enabled by this baseline, so physical flash extraction remains outside the protection provided by HTTPS and the bearer token.
 
 ## API
 
-All endpoints except initial token provisioning require `Authorization: Bearer TOKEN`.
+All relay endpoints require `Authorization: Bearer TOKEN`.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -93,7 +86,6 @@ All endpoints except initial token provisioning require `Authorization: Bearer T
 | GET | `/api/v1/relays/1` | Read relay 1 |
 | PUT | `/api/v1/relays/1` | Set relay state using `{"state":"on"}` or `{"state":"off"}` |
 | POST | `/api/v1/relays/1/toggle` | Toggle relay 1 |
-| POST | `/api/v1/auth/token` | Provision or rotate token |
 
 Example:
 
@@ -124,9 +116,9 @@ The configured hostname is `esp32-relay`. IPv6 link-local URLs require an interf
 
 ## Important implementation notes / known limitations
 
-- This baseline uses HTTPS with a self-signed ECDSA P-256 certificate and TLS 1.2. The certificate is validated by clients using `--cacert`; it is not automatically trusted by clients.
-- No mTLS. API authorization uses a 256-bit user-supplied token stored as a 64-character hexadecimal string in NVS.
-- The unprovisioned endpoint intentionally permits the first client able to reach the device over the LAN to set the initial token. Perform first provisioning on a trusted, isolated LAN. There is no physical-presence gate in this version.
+- This baseline uses HTTPS with a self-signed ECDSA P-256 certificate and TLS 1.3 only. The certificate is validated by clients using `--cacert`; it is not automatically trusted by clients.
+- No mTLS. API authorization uses a 256-bit menuconfig token stored as a 64-character hexadecimal string in the build configuration.
+- Token rotation requires rebuilding and flashing the firmware; it is not supported through the network API.
 - The firmware stores relay state only in RAM and initializes all outputs OFF after reset. API reports commanded GPIO state, not measured relay contact state.
 - No persistent relay-state restore, OTA, web UI, rate limiting, or encrypted NVS is included.
 - This project has not been compiled against your local ESP-IDF installation or electrically tested against your exact relay board. Treat it as a code baseline, run the build, and bench-test with no load before deploying.
@@ -137,5 +129,5 @@ The configured hostname is `esp32-relay`. IPv6 link-local URLs require an interf
 2. With the relay board disconnected, verify GPIO low/release behavior using a multimeter or logic analyzer.
 3. Connect only the low-voltage relay control side and verify every channel stays OFF during power-up, reset, Wi-Fi loss, and firmware flashing.
 4. Verify the input threshold and current at 3.3 V/open-drain against the actual relay board circuit.
-5. Test token provisioning, rejection of missing/wrong tokens, token rotation, and persistence across power cycles.
+5. Test rejection of missing, wrong, and malformed tokens, plus token rotation after rebuilding and flashing.
 6. Test DNS-SD/mDNS and IPv6 link-local from the intended client devices.

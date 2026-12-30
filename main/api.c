@@ -43,20 +43,6 @@ static bool read_body(httpd_req_t *r, char *buf, size_t cap)
     }
     buf[got] = '\0'; return true;
 }
-static esp_err_t token_handler(httpd_req_t *r)
-{
-    if (auth_is_provisioned() && !auth_request_valid(r)) return error_json(r, 401, "valid current token required");
-    char body[256];
-    if (!read_body(r, body, sizeof(body))) return error_json(r, 400, "invalid request body");
-    cJSON *j = cJSON_Parse(body);
-    cJSON *v = j ? cJSON_GetObjectItemCaseSensitive(j, "new_token") : NULL;
-    if (!cJSON_IsString(v) || !v->valuestring) { if (j) cJSON_Delete(j); return error_json(r, 400, "new_token must be a 64-character hexadecimal string"); }
-    esp_err_t err = auth_set_token(v->valuestring);
-    cJSON_Delete(j);
-    if (err != ESP_OK) return error_json(r, 400, "token must be exactly 64 hexadecimal characters, or NVS write failed");
-    cJSON *out = cJSON_CreateObject(); cJSON_AddBoolToObject(out, "success", true); cJSON_AddStringToObject(out, "status", "provisioned");
-    return send_json(r, 200, out);
-}
 static bool parse_relay_id(const char *uri, unsigned *id, bool *is_toggle)
 {
     const char *prefix = "/api/v1/relays/";
@@ -99,7 +85,7 @@ esp_err_t api_start(void)
 {
     httpd_ssl_config_t conf = HTTPD_SSL_CONFIG_DEFAULT();
     conf.port_secure = CONFIG_RELAY_HTTPS_PORT;
-    conf.httpd.max_uri_handlers = 8;
+    conf.httpd.max_uri_handlers = 7;
     conf.httpd.uri_match_fn = httpd_uri_match_wildcard;
     conf.servercert = server_crt_start;
     conf.servercert_len = server_crt_end - server_crt_start;
@@ -107,13 +93,11 @@ esp_err_t api_start(void)
     conf.prvtkey_len = server_key_end - server_key_start;
     esp_err_t err = httpd_ssl_start(&https, &conf);
     if (err != ESP_OK) { ESP_LOGE(TAG, "HTTPS server start failed: %s", esp_err_to_name(err)); return err; }
-    httpd_uri_t token = { .uri="/api/v1/auth/token", .method=HTTP_POST, .handler=token_handler };
     httpd_uri_t relays_get = { .uri="/api/v1/relays", .method=HTTP_GET, .handler=relays_handler };
     httpd_uri_t relay_get = { .uri="/api/v1/relays/*", .method=HTTP_GET, .handler=relays_handler };
     httpd_uri_t relay_put = { .uri="/api/v1/relays/*", .method=HTTP_PUT, .handler=relays_handler };
     httpd_uri_t relay_post = { .uri="/api/v1/relays/*", .method=HTTP_POST, .handler=relays_handler };
     httpd_uri_t fallback = { .uri="/*", .method=HTTP_ANY, .handler=not_found };
-    httpd_register_uri_handler(https, &token);
     httpd_register_uri_handler(https, &relays_get);
     httpd_register_uri_handler(https, &relay_get);
     httpd_register_uri_handler(https, &relay_put);
