@@ -6,8 +6,8 @@ config RELAY_WIFI_PASSWORD
     string "Wi-Fi password"
     default "CHANGE_ME"
 config RELAY_HOSTNAME
-    string "mDNS hostname (without .local)"
-    default "esp-relay"
+    string "Hostname"
+    default "esp32-relay"
 config RELAY_HTTPS_PORT
     int "HTTPS port"
     range 1 65535

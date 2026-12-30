@@ -37,13 +37,13 @@ idf.py set-target esp32
 idf.py menuconfig
 ```
 
-Under **Relay controller configuration**, set Wi-Fi SSID/password and the hostname. Then generate a self-signed ECDSA P-256 certificate whose SAN includes `DNS:esp-relay.local` (or your chosen hostname):
+Under **Relay controller configuration**, set Wi-Fi SSID/password and the hostname. Then generate a self-signed ECDSA P-256 certificate whose SAN includes `DNS:esp32-relay` (or your chosen hostname):
 
 ```bash
-./tools/generate-cert.sh esp-relay.local
+./tools/generate-cert.sh esp32-relay
 ```
 
-The script writes `main/main/certs/server.crt` and `main/certs/server.key`. Protect the private key; it is embedded into the firmware image. Do not commit real private keys to a public repository.
+The script writes `main/certs/server.crt` and `main/certs/server.key`. Protect the private key; it is embedded into the firmware image. Do not commit real private keys to a public repository.
 
 Build and flash:
 
@@ -65,20 +65,20 @@ openssl rand -hex 32
 On first boot there is no token. The relay outputs remain OFF and all relay endpoints reject requests. The only functional API endpoint is token provisioning:
 
 ```bash
-curl --cacert main/main/certs/server.crt \
+curl --cacert main/certs/server.crt \
   -H 'Content-Type: application/json' \
   -d '{"new_token":"PASTE_64_HEX_CHARACTERS_HERE"}' \
-  https://esp-relay.local/api/v1/auth/token
+  https://esp32-relay/api/v1/auth/token
 ```
 
 Once provisioned, the same endpoint requires the current token:
 
 ```bash
-curl --cacert main/main/certs/server.crt \
+curl --cacert main/certs/server.crt \
   -H 'Authorization: Bearer OLD_TOKEN' \
   -H 'Content-Type: application/json' \
   -d '{"new_token":"NEW_64_HEX_CHARACTERS"}' \
-  https://esp-relay.local/api/v1/auth/token
+  https://esp32-relay/api/v1/auth/token
 ```
 
 The token is stored in NVS and survives resets and normal firmware updates that preserve NVS. A full flash erase or NVS erase removes it. NVS encryption/flash encryption is not enabled by this baseline; physical flash extraction is therefore outside the protection provided by HTTPS and the token.
@@ -98,16 +98,16 @@ All endpoints except initial token provisioning require `Authorization: Bearer T
 Example:
 
 ```bash
-curl --cacert main/main/certs/server.crt -H "Authorization: Bearer $TOKEN" \
+curl --cacert main/certs/server.crt -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -X PUT \
-  -d '{"state":"on"}' https://esp-relay.local/api/v1/relays/3
+  -d '{"state":"on"}' https://esp32-relay/api/v1/relays/3
 ```
 
 Read states:
 
 ```bash
-curl --cacert main/main/certs/server.crt -H "Authorization: Bearer $TOKEN" \
-  https://esp-relay.local/api/v1/relays
+curl --cacert main/certs/server.crt -H "Authorization: Bearer $TOKEN" \
+  https://esp32-relay/api/v1/relays
 ```
 
 ### IPv6 link-local
@@ -115,12 +115,12 @@ curl --cacert main/main/certs/server.crt -H "Authorization: Bearer $TOKEN" \
 ESP32 creates a link-local IPv6 address and logs it. To connect from Linux, use the interface scope (replace `wlan0` and the address):
 
 ```bash
-curl --interface wlan0 --cacert main/main/certs/server.crt \
+curl --interface wlan0 --cacert main/certs/server.crt \
   -H "Authorization: Bearer $TOKEN" \
   'https://[fe80::1234:5678:abcd:ef01%25wlan0]/api/v1/relays'
 ```
 
-mDNS name resolution is typically available as `esp-relay.local` on a local link. IPv6 link-local URLs require an interface scope and certificate name verification still expects the DNS SAN; use the hostname with an IPv6-capable resolver/client where possible.
+The configured hostname is `esp32-relay`. IPv6 link-local URLs require an interface scope and certificate name verification must use a configured DNS SAN or an IP SAN that matches the URL.
 
 ## Important implementation notes / known limitations
 

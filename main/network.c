@@ -56,6 +56,6 @@ esp_err_t network_start(void)
     ESP_ERROR_CHECK(mdns_instance_name_set("ESP32 Relay Controller"));
     mdns_txt_item_t txt[] = { {"api", "https"}, {"version", "1"} };
     ESP_ERROR_CHECK(mdns_service_add("ESP32 Relay API", "_https", "_tcp", CONFIG_RELAY_HTTPS_PORT, txt, 2));
-    ESP_LOGI(TAG, "mDNS hostname: %s.local", CONFIG_RELAY_HOSTNAME);
+    ESP_LOGI(TAG, "mDNS hostname: %s", CONFIG_RELAY_HOSTNAME);
     return ESP_OK;
 }

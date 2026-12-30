@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-HOSTNAME="${1:-esp-relay.local}"
-[[ "$HOSTNAME" == *.local ]] || HOSTNAME="${HOSTNAME}.local"
+HOSTNAME="${1:-esp32-relay}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$ROOT/main/certs"
 umask 077
