@@ -2,7 +2,6 @@
 #include <string.h>
 #include "sdkconfig.h"
 #include "esp_log.h"
-#include "mbedtls/platform_util.h"
 
 #define TOKEN_HEX_LEN 64
 static char current_token[TOKEN_HEX_LEN + 1];
@@ -45,5 +44,9 @@ bool auth_request_valid(httpd_req_t *req)
     if (strncmp(header, "Bearer ", 7) != 0) return false;
     const char *candidate = header + 7;
     if (strlen(candidate) != TOKEN_HEX_LEN) return false;
-    return mbedtls_ct_memcmp(candidate, current_token, TOKEN_HEX_LEN) == 0;
+    volatile unsigned char difference = 0;
+    for (size_t i = 0; i < TOKEN_HEX_LEN; ++i) {
+        difference |= (unsigned char)candidate[i] ^ (unsigned char)current_token[i];
+    }
+    return difference == 0;
 }

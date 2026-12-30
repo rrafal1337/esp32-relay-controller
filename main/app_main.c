@@ -4,6 +4,7 @@
 #include "auth.h"
 #include "network.h"
 #include "api.h"
+#include "sensors.h"
 
 static const char *TAG = "main";
 
@@ -11,6 +12,7 @@ void app_main(void)
 {
     /* Establish safe relay outputs before networking or application services. */
     ESP_ERROR_CHECK(relay_init());
+    ESP_ERROR_CHECK(sensors_init());
 
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
