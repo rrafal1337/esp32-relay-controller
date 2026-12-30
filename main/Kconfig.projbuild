@@ -1,0 +1,15 @@
+menu "Relay controller configuration"
+config RELAY_WIFI_SSID
+    string "Wi-Fi SSID"
+    default "CHANGE_ME"
+config RELAY_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default "CHANGE_ME"
+config RELAY_HOSTNAME
+    string "mDNS hostname (without .local)"
+    default "esp-relay"
+config RELAY_HTTPS_PORT
+    int "HTTPS port"
+    range 1 65535
+    default 443
+endmenu
