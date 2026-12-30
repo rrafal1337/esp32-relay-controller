@@ -29,15 +29,28 @@ ESP-IDF C project for an ESP32-WROOM-32 and an 8-channel active-low relay board.
 
 ## Build requirements
 
-Use Espressif ESP-IDF **5.5.x** with the matching toolchain. The `mdns` component is fetched by the ESP-IDF Component Manager. The project is based on the ESP-IDF 5.5 HTTPS server API.
+Use Espressif ESP-IDF **6.1.1** or newer 6.x release with the matching toolchain. The `mdns` and cJSON components are fetched by the ESP-IDF Component Manager.
 
 ```bash
 idf.py --version
 idf.py set-target esp32
+```
+
+Generate a 256-bit API bearer token on a trusted workstation:
+
+```bash
+openssl rand -hex 32
+```
+
+Save this value outside the repository. Then run:
+
+```bash
 idf.py menuconfig
 ```
 
-Under **Relay controller configuration**, set Wi-Fi SSID/password and the hostname. Then generate a self-signed ECDSA P-256 certificate whose SAN includes `DNS:esp32-relay` (or your chosen hostname):
+Under **Relay controller configuration**, set the Wi-Fi SSID/password, hostname, and the 64-character API bearer token. The token is required before building and flashing; it is not provisioned later through the network API.
+
+Generate a self-signed ECDSA P-256 certificate whose SAN includes `DNS:esp32-relay` (or your chosen hostname):
 
 ```bash
 ./tools/generate-cert.sh esp32-relay
@@ -66,13 +79,7 @@ If you use another serial device, replace `/dev/ttyUSB0`.
 
 ## Configuring the API token
 
-Generate a 256-bit token on a trusted workstation:
-
-```bash
-openssl rand -hex 32
-```
-
-Enter the 64-character hexadecimal value under **Relay controller configuration** in `idf.py menuconfig`, then rebuild and flash the firmware. The relay outputs remain OFF and all relay endpoints reject requests when the token is missing or invalid. The token is not provisioned or changeable through the network API, preventing another device from claiming the controller during initialization.
+Enter the 64-character hexadecimal value under **Relay controller configuration** in `idf.py menuconfig` before the first build. The relay outputs remain OFF and all relay endpoints reject requests when the token is missing or invalid. The token is not provisioned or changeable through the network API, preventing another device from claiming the controller during initialization.
 
 To rotate the token, regenerate it, update the menuconfig setting, rebuild, and flash again. The firmware is the source of truth; there is no API token stored in NVS. Flash encryption is not enabled by this baseline, so physical flash extraction remains outside the protection provided by HTTPS and the bearer token.
 
@@ -125,7 +132,7 @@ The configured hostname is `esp32-relay`. IPv6 link-local URLs require an interf
 
 ## Suggested next verification steps
 
-1. Build with ESP-IDF 5.5.x and resolve any toolchain/component-version differences.
+1. Build with ESP-IDF 6.1.1 and resolve any toolchain/component-version differences.
 2. With the relay board disconnected, verify GPIO low/release behavior using a multimeter or logic analyzer.
 3. Connect only the low-voltage relay control side and verify every channel stays OFF during power-up, reset, Wi-Fi loss, and firmware flashing.
 4. Verify the input threshold and current at 3.3 V/open-drain against the actual relay board circuit.
