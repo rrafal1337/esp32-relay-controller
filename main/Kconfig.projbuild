@@ -1,0 +1,32 @@
+menu "Relay controller configuration"
+config RELAY_WIFI_SSID
+    string "Wi-Fi SSID"
+    default "CHANGE_ME"
+config RELAY_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default "CHANGE_ME"
+config RELAY_HOSTNAME
+    string "Hostname"
+    default "esp32-relay"
+config RELAY_API_TOKEN
+    string "API bearer token (64 hexadecimal characters)"
+    default ""
+config RELAY_HTTPS_PORT
+    int "HTTPS port"
+    range 1 65535
+    default 443
+config RELAY_I2C_SDA
+    int "I2C SDA GPIO"
+    range 0 39
+    default 21
+config RELAY_I2C_SCL
+    int "I2C SCL GPIO"
+    range 0 39
+    default 22
+config RELAY_SNTP_SERVER
+    string "NTP/SNTP server"
+    default "pool.ntp.org"
+config RELAY_TIMEZONE
+    string "POSIX timezone"
+    default "UTC0"
+endmenu

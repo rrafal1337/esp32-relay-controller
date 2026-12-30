@@ -1,0 +1,4 @@
+#pragma once
+#include "esp_err.h"
+esp_err_t network_start(void);
+bool network_time_synced(void);
