@@ -48,7 +48,14 @@ Save this value outside the repository. Then run:
 idf.py menuconfig
 ```
 
-Under **Relay controller configuration**, set the Wi-Fi SSID/password, hostname, and the 64-character API bearer token. The token is required before building and flashing; it is not provisioned later through the network API.
+Under **Relay controller configuration**, set the Wi-Fi SSID/password, hostname,
+Wi-Fi country code, and the 64-character API bearer token. The token is required
+before building and flashing; it is not provisioned later through the network
+API.
+
+The Wi-Fi country setting is a predefined menuconfig choice. Use `01`
+(world-safe) if unsure, or select the country where the device is operated.
+For Poland, select `PL`.
 
 Generate a self-signed ECDSA P-256 certificate whose SAN includes `DNS:esp32-relay` (or your chosen hostname):
 
@@ -166,6 +173,27 @@ All relay endpoints require `Authorization: Bearer TOKEN`.
 | Any method | `/api/v1/relays/1` | Set relay state using JSON or `?state=on`/`?state=off` |
 | Any method | `/api/v1/relays/1/toggle` | Toggle relay 1 |
 
+Relay responses include `duration_seconds` and `seconds_remaining`. An `on`
+operation can be timed by adding `duration_seconds` to JSON or `duration` to
+the query string:
+
+```bash
+curl -k --pinnedpubkey "$PINNEDPUBKEY" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -X PUT \
+  -d '{"state":"on","duration_seconds":30}' \
+  https://esp32-relay/api/v1/relays/3
+```
+
+Query form:
+
+```text
+/api/v1/relays/3?state=on&duration=30
+```
+
+An `on` operation without a duration keeps the relay on indefinitely. An
+`off` operation, or a timed relay being modified by another relay request,
+cancels the timer immediately and applies the new state.
+
 The sensor endpoint is public and does not require an Authorization header:
 
 | Method | Path | Purpose |
@@ -217,6 +245,23 @@ The sensors response also includes network time:
   "time_synced": true
 }
 ```
+
+The board status endpoint requires authentication:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/status` | Read board, memory, Wi-Fi, relay, sensor, and time status |
+
+```bash
+curl -k --pinnedpubkey "$PINNEDPUBKEY" -H "Authorization: Bearer $TOKEN" \
+  https://esp32-relay/api/v1/status
+```
+
+The status response includes chip and application details, uptime and reset
+reason, free heap and largest free heap block, Wi-Fi RSSI/channel/BSSID/IP
+addresses and DNS settings, Wi-Fi auth/protocol/power-save/country/transmit
+power details, flash and chip features, all relay states and timed-release values,
+and both sensor readings.
 
 Configure the NTP/SNTP server and timezone under **Relay controller configuration** in `idf.py menuconfig`. The defaults are `pool.ntp.org` and `UTC0`. The ESP32 synchronizes time after obtaining an IPv4 address. SNTP then maintains the system clock, but it is lost after a power cycle until the network synchronizes again. Sensor responses include both Unix seconds and ISO-8601 UTC (`iso_time`, ending in `Z`).
 
@@ -328,9 +373,3 @@ The configured hostname is `esp32-relay`. IPv6 link-local URLs require an interf
 - NVS is initialized for the ESP-IDF Wi-Fi subsystem, but this application does not store its API token or sensor state in NVS.
 - AHT20 and BMP280 measurements, UTC SNTP synchronization, LLMNR resolution, IPv4/IPv6 connectivity, and HTTPS public-key pinning have been verified on the target board.
 - This project has been built and flashed with ESP-IDF 6.1.1 on the pictured classic ESP32 board. It still requires electrical bench-testing on the exact relay board before mains loads are connected.
-
-## Suggested next verification steps
-
-1. With the relay board disconnected, verify GPIO low/release behavior using a multimeter or logic analyzer.
-2. Connect only the low-voltage relay control side and verify every channel stays OFF during power-up, reset, Wi-Fi loss, and firmware flashing.
-3. Verify the input threshold and current at 3.3 V/open-drain against the actual relay board circuit.
