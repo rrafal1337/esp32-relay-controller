@@ -7,6 +7,7 @@
 #include "esp_netif.h"
 #include "lwip/sockets.h"
 #include "esp_sntp.h"
+#include "lwip/inet.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <sys/select.h>
@@ -18,6 +19,7 @@ static esp_netif_t *sta_netif;
 static TaskHandle_t llmnr_task_handle;
 static bool sntp_initialized;
 static bool sntp_synchronized;
+static bool wifi_connected;
 
 static void sntp_sync_notification(struct timeval *tv)
 {
@@ -398,6 +400,128 @@ static void llmnr_task(void *arg)
     }
 }
 
+static const char *wifi_authmode_name(wifi_auth_mode_t authmode)
+{
+    switch (authmode)
+    {
+    case WIFI_AUTH_OPEN:
+        return "open";
+    case WIFI_AUTH_WEP:
+        return "wep";
+    case WIFI_AUTH_WPA_PSK:
+        return "wpa_psk";
+    case WIFI_AUTH_WPA2_PSK:
+        return "wpa2_psk";
+    case WIFI_AUTH_WPA_WPA2_PSK:
+        return "wpa_wpa2_psk";
+    case WIFI_AUTH_WPA2_ENTERPRISE:
+        return "wpa2_enterprise";
+    case WIFI_AUTH_WPA3_PSK:
+        return "wpa3_psk";
+    case WIFI_AUTH_WPA2_WPA3_PSK:
+        return "wpa2_wpa3_psk";
+    case WIFI_AUTH_WAPI_PSK:
+        return "wapi_psk";
+    default:
+        return "unknown";
+}
+}
+
+static const char *wifi_power_save_name(wifi_ps_type_t power_save)
+{
+    switch (power_save)
+    {
+    case WIFI_PS_NONE:
+        return "none";
+    case WIFI_PS_MIN_MODEM:
+        return "minimum_modem";
+    case WIFI_PS_MAX_MODEM:
+        return "maximum_modem";
+    default:
+        return "unknown";
+    }
+}
+
+static const char *wifi_country_code(void)
+{
+#if CONFIG_RELAY_WIFI_COUNTRY_US
+    return "US";
+#elif CONFIG_RELAY_WIFI_COUNTRY_CA
+    return "CA";
+#elif CONFIG_RELAY_WIFI_COUNTRY_MX
+    return "MX";
+#elif CONFIG_RELAY_WIFI_COUNTRY_BR
+    return "BR";
+#elif CONFIG_RELAY_WIFI_COUNTRY_GB
+    return "GB";
+#elif CONFIG_RELAY_WIFI_COUNTRY_DE
+    return "DE";
+#elif CONFIG_RELAY_WIFI_COUNTRY_PL
+    return "PL";
+#elif CONFIG_RELAY_WIFI_COUNTRY_FR
+    return "FR";
+#elif CONFIG_RELAY_WIFI_COUNTRY_ES
+    return "ES";
+#elif CONFIG_RELAY_WIFI_COUNTRY_IT
+    return "IT";
+#elif CONFIG_RELAY_WIFI_COUNTRY_NL
+    return "NL";
+#elif CONFIG_RELAY_WIFI_COUNTRY_BE
+    return "BE";
+#elif CONFIG_RELAY_WIFI_COUNTRY_AT
+    return "AT";
+#elif CONFIG_RELAY_WIFI_COUNTRY_CH
+    return "CH";
+#elif CONFIG_RELAY_WIFI_COUNTRY_CZ
+    return "CZ";
+#elif CONFIG_RELAY_WIFI_COUNTRY_DK
+    return "DK";
+#elif CONFIG_RELAY_WIFI_COUNTRY_FI
+    return "FI";
+#elif CONFIG_RELAY_WIFI_COUNTRY_IE
+    return "IE";
+#elif CONFIG_RELAY_WIFI_COUNTRY_NO
+    return "NO";
+#elif CONFIG_RELAY_WIFI_COUNTRY_PT
+    return "PT";
+#elif CONFIG_RELAY_WIFI_COUNTRY_SE
+    return "SE";
+#elif CONFIG_RELAY_WIFI_COUNTRY_AU
+    return "AU";
+#elif CONFIG_RELAY_WIFI_COUNTRY_NZ
+    return "NZ";
+#elif CONFIG_RELAY_WIFI_COUNTRY_CN
+    return "CN";
+#elif CONFIG_RELAY_WIFI_COUNTRY_IN
+    return "IN";
+#elif CONFIG_RELAY_WIFI_COUNTRY_JP
+    return "JP";
+#elif CONFIG_RELAY_WIFI_COUNTRY_KR
+    return "KR";
+#elif CONFIG_RELAY_WIFI_COUNTRY_SG
+    return "SG";
+#elif CONFIG_RELAY_WIFI_COUNTRY_ZA
+    return "ZA";
+#else
+    return "01";
+#endif
+}
+
+static void wifi_protocol_name(uint8_t protocol_flags, char *output, size_t size)
+{
+    if (!output || size == 0)
+        return;
+    output[0] = '\0';
+    if (protocol_flags & WIFI_PROTOCOL_11B)
+        strlcat(output, "802.11b", size);
+    if (protocol_flags & WIFI_PROTOCOL_11G)
+        strlcat(output, output[0] ? ",802.11g" : "802.11g", size);
+    if (protocol_flags & WIFI_PROTOCOL_11N)
+        strlcat(output, output[0] ? ",802.11n" : "802.11n", size);
+    if (protocol_flags & WIFI_PROTOCOL_LR)
+        strlcat(output, output[0] ? ",long_range" : "long_range", size);
+}
+
 static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START)
@@ -406,6 +530,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
     }
     else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED)
     {
+        wifi_connected = true;
         esp_err_t err = esp_netif_create_ip6_linklocal(sta_netif);
         if (err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED)
         {
@@ -415,6 +540,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
     }
     else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED)
     {
+        wifi_connected = false;
         ESP_LOGW(TAG, "Wi-Fi disconnected; reconnecting");
         esp_wifi_connect();
     }
@@ -442,6 +568,98 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
     }
 }
 
+esp_err_t network_get_status(network_status_t *status)
+{
+    if (!status)
+        return ESP_ERR_INVALID_ARG;
+    memset(status, 0, sizeof(*status));
+    status->connected = wifi_connected;
+
+    if (esp_wifi_get_mac(WIFI_IF_STA, status->mac) != ESP_OK)
+        memset(status->mac, 0, sizeof(status->mac));
+
+    uint8_t protocol = 0;
+    if (esp_wifi_get_protocol(WIFI_IF_STA, &protocol) == ESP_OK)
+    {
+        status->protocol_flags = protocol;
+        wifi_protocol_name(protocol, status->protocol, sizeof(status->protocol));
+    }
+
+    wifi_ps_type_t power_save = WIFI_PS_NONE;
+    if (esp_wifi_get_ps(&power_save) == ESP_OK)
+        strlcpy(status->power_save, wifi_power_save_name(power_save),
+                sizeof(status->power_save));
+
+    int8_t max_tx_power = 0;
+    if (esp_wifi_get_max_tx_power(&max_tx_power) == ESP_OK)
+        status->max_tx_power_quarter_dbm = max_tx_power;
+
+    wifi_country_t country;
+    if (esp_wifi_get_country(&country) == ESP_OK)
+    {
+        strlcpy(status->country, (const char *)country.cc,
+                sizeof(status->country));
+        status->country_channel_start = country.schan;
+        status->country_channel_count = country.nchan;
+    }
+
+    wifi_ap_record_t ap_info;
+    if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK)
+    {
+        memcpy(status->ssid, ap_info.ssid, sizeof(status->ssid) - 1);
+        status->ssid[sizeof(status->ssid) - 1] = '\0';
+        memcpy(status->bssid, ap_info.bssid, sizeof(status->bssid));
+        status->bssid_valid = true;
+        status->channel = ap_info.primary;
+        status->rssi = ap_info.rssi;
+        status->bandwidth_mhz = ap_info.second == WIFI_SECOND_CHAN_NONE ? 20 : 40;
+        strlcpy(status->authmode, wifi_authmode_name(ap_info.authmode),
+                sizeof(status->authmode));
+    }
+
+    if (sta_netif)
+    {
+        status->interface_up = esp_netif_is_netif_up(sta_netif);
+
+        const char *hostname = NULL;
+        if (esp_netif_get_hostname(sta_netif, &hostname) == ESP_OK && hostname)
+            strlcpy(status->hostname, hostname, sizeof(status->hostname));
+        else
+            strlcpy(status->hostname, CONFIG_RELAY_HOSTNAME,
+                    sizeof(status->hostname));
+
+        uint16_t mtu = 0;
+        if (esp_netif_get_mtu(sta_netif, &mtu) == ESP_OK)
+            status->mtu = mtu;
+
+        esp_netif_ip_info_t ip_info;
+        if (esp_netif_get_ip_info(sta_netif, &ip_info) == ESP_OK)
+        {
+            esp_ip4addr_ntoa(&ip_info.ip, status->ipv4, sizeof(status->ipv4));
+            esp_ip4addr_ntoa(&ip_info.gw, status->gateway, sizeof(status->gateway));
+            esp_ip4addr_ntoa(&ip_info.netmask, status->netmask, sizeof(status->netmask));
+        }
+
+        esp_netif_dns_info_t dns;
+        if (esp_netif_get_dns_info(sta_netif, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK)
+            esp_ip4addr_ntoa(&dns.ip.u_addr.ip4, status->primary_dns,
+                             sizeof(status->primary_dns));
+        if (esp_netif_get_dns_info(sta_netif, ESP_NETIF_DNS_BACKUP, &dns) == ESP_OK)
+            esp_ip4addr_ntoa(&dns.ip.u_addr.ip4, status->secondary_dns,
+                             sizeof(status->secondary_dns));
+
+        esp_ip6_addr_t ip6;
+        if (esp_netif_get_ip6_linklocal(sta_netif, &ip6) == ESP_OK)
+        {
+            if (!inet_ntop(AF_INET6, &ip6, status->ipv6_link_local,
+                           sizeof(status->ipv6_link_local)))
+                status->ipv6_link_local[0] = '\0';
+        }
+
+    }
+    return ESP_OK;
+}
+
 esp_err_t network_start(void)
 {
     ESP_ERROR_CHECK(esp_netif_init());
@@ -449,9 +667,23 @@ esp_err_t network_start(void)
     sta_netif = esp_netif_create_default_wifi_sta();
     if (!sta_netif)
         return ESP_FAIL;
+    esp_err_t hostname_err = esp_netif_set_hostname(
+        sta_netif, CONFIG_RELAY_HOSTNAME);
+    if (hostname_err != ESP_OK)
+    {
+        ESP_LOGW(TAG, "Failed to set network hostname to %s: %s",
+                 CONFIG_RELAY_HOSTNAME, esp_err_to_name(hostname_err));
+    }
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&init));
+    const char *country_code = wifi_country_code();
+    esp_err_t country_err = esp_wifi_set_country_code(country_code, true);
+    if (country_err != ESP_OK)
+    {
+        ESP_LOGW(TAG, "Failed to set Wi-Fi country code %s: %s",
+                 country_code, esp_err_to_name(country_err));
+    }
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &event_handler, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &event_handler, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_GOT_IP6, &event_handler, NULL));

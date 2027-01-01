@@ -8,6 +8,72 @@ config RELAY_WIFI_PASSWORD
 config RELAY_HOSTNAME
     string "Hostname"
     default "esp32-relay"
+choice RELAY_WIFI_COUNTRY
+    prompt "Wi-Fi country"
+    default RELAY_WIFI_COUNTRY_WORLD
+
+config RELAY_WIFI_COUNTRY_WORLD
+    bool "World-safe (01)"
+
+config RELAY_WIFI_COUNTRY_US
+    bool "United States (US)"
+config RELAY_WIFI_COUNTRY_CA
+    bool "Canada (CA)"
+config RELAY_WIFI_COUNTRY_MX
+    bool "Mexico (MX)"
+config RELAY_WIFI_COUNTRY_BR
+    bool "Brazil (BR)"
+config RELAY_WIFI_COUNTRY_GB
+    bool "United Kingdom (GB)"
+config RELAY_WIFI_COUNTRY_DE
+    bool "Germany (DE)"
+config RELAY_WIFI_COUNTRY_PL
+    bool "Poland (PL)"
+config RELAY_WIFI_COUNTRY_FR
+    bool "France (FR)"
+config RELAY_WIFI_COUNTRY_ES
+    bool "Spain (ES)"
+config RELAY_WIFI_COUNTRY_IT
+    bool "Italy (IT)"
+config RELAY_WIFI_COUNTRY_NL
+    bool "Netherlands (NL)"
+config RELAY_WIFI_COUNTRY_BE
+    bool "Belgium (BE)"
+config RELAY_WIFI_COUNTRY_AT
+    bool "Austria (AT)"
+config RELAY_WIFI_COUNTRY_CH
+    bool "Switzerland (CH)"
+config RELAY_WIFI_COUNTRY_CZ
+    bool "Czechia (CZ)"
+config RELAY_WIFI_COUNTRY_DK
+    bool "Denmark (DK)"
+config RELAY_WIFI_COUNTRY_FI
+    bool "Finland (FI)"
+config RELAY_WIFI_COUNTRY_IE
+    bool "Ireland (IE)"
+config RELAY_WIFI_COUNTRY_NO
+    bool "Norway (NO)"
+config RELAY_WIFI_COUNTRY_PT
+    bool "Portugal (PT)"
+config RELAY_WIFI_COUNTRY_SE
+    bool "Sweden (SE)"
+config RELAY_WIFI_COUNTRY_AU
+    bool "Australia (AU)"
+config RELAY_WIFI_COUNTRY_NZ
+    bool "New Zealand (NZ)"
+config RELAY_WIFI_COUNTRY_CN
+    bool "China (CN)"
+config RELAY_WIFI_COUNTRY_IN
+    bool "India (IN)"
+config RELAY_WIFI_COUNTRY_JP
+    bool "Japan (JP)"
+config RELAY_WIFI_COUNTRY_KR
+    bool "South Korea (KR)"
+config RELAY_WIFI_COUNTRY_SG
+    bool "Singapore (SG)"
+config RELAY_WIFI_COUNTRY_ZA
+    bool "South Africa (ZA)"
+endchoice
 config RELAY_API_TOKEN
     string "API bearer token (64 hexadecimal characters)"
     default ""
